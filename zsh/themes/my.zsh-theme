@@ -178,4 +178,8 @@ PROMPT='%{%f%b%k%}$(build_prompt)
 %(?.%F{green}.%F{red})❯%f '
 RPROMPT='$(build_rprompt $?)'
 
-export LS_COLORS="di=34:ln=35:so=32:pi=31:ex=0:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43"
+export LS_COLORS="di=01;34:ln=01;36:so=01;32:pi=33:ex=01;32:bd=34;46:cd=34;43:su=30;41:sg=30;46:tw=30;42:ow=30;43"
+
+typeset -gA ZSH_HIGHLIGHT_STYLES
+ZSH_HIGHLIGHT_STYLES[path]='fg=cyan,underline'
+ZSH_HIGHLIGHT_STYLES[path_prefix]='fg=cyan'

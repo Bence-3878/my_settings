@@ -1,7 +1,17 @@
+# ddterm terminál színek (Catppuccin Mocha)
+# Élesítés módosítás után: dconf load /com/github/amezin/ddterm/ < ~/my_settings/config/ddterm.dconf
+# palette sorrend (0..15):
+#   0-7:   fekete, piros, zöld, sárga, kék (linkek/mappák), magenta, cián, fehér
+#   8-15:  szürke (halvány szöveg), világos piros, zöld, sárga, világoskék, magenta, cián, fehér
 [/]
-background-color='rgb(23,20,33)'
+background-color='#1e1e2e'
+bold-is-bright=true
+cursor-background-color='#f5e0dc'
+cursor-colors-set=true
+cursor-foreground-color='#1e1e2e'
 custom-font='JetBrainsMonoNL Nerd Font Mono 10'
-foreground-color='rgb(208,207,204)'
+foreground-color='#cdd6f4'
+palette=['#45475a', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#bac2de', '#7f849c', '#f38ba8', '#a6e3a1', '#f9e2af', '#a6c8ff', '#f5c2e7', '#94e2d5', '#cdd6f4']
 theme-variant='dark'
 use-system-font=false
 use-theme-colors=false
