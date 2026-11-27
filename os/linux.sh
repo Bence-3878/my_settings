@@ -37,9 +37,9 @@ echo "==> Kiválasztott profil: $PROFILE"
 # Mindkettőre megy (RPi szerver + laptop)
 BASE_PKGS=(
   mc zsh git gh curl fzf tree htop btop tmux ranger
-  micro unzip inxi speedtest-cli hexedit
-  eza fastfetch tealdeer sl gcc clang
-  ripgrep ncdu duf jq trash-cli
+  micro unzip zip inxi speedtest-cli hexedit
+  eza fastfetch tealdeer sl gcc clang make valgrind
+  ripgrep ncdu duf jq trash-cli rsync nmap
 )
 
 # Csak szerverre (pl. RPi)
@@ -50,8 +50,9 @@ SERVER_PKGS=(
 # Csak asztali gépre (laptop)
 DESKTOP_PKGS=(
   gdb cowsay lolcat w3m bat
-  terminator wine git-cola gufw mplayer flatpak
+  terminator wine git-cola gufw mplayer vlc flatpak
   flameshot copyq meld syncthing fontconfig
+  feh fdupes beef f3 nodejs
 )
 
 # Csak asztali + X11
@@ -63,6 +64,8 @@ X11_PKGS=(
 FLATPAK_APPS=(
   org.gimp.GIMP
   org.remmina.Remmina
+  com.github.qarmin.czkawka
+  com.xnview.XnViewMP
 )
 
 # --- 3. CSOMAGKEZELŐ FELISMERÉSE ---
@@ -82,23 +85,23 @@ DISTRO_BASE=()
 DISTRO_DESKTOP=()
 case "$PM" in
   apt)
-    DISTRO_BASE=(g++ openssh-server fd-find mtr-tiny)
-    DISTRO_DESKTOP=(w3m-img fonts-powerline default-jre xz-utils)
+    DISTRO_BASE=(g++ openssh-server fd-find mtr-tiny iproute2 netcat-openbsd 7zip python-is-python3 python3-pip python3-venv pipx)
+    DISTRO_DESKTOP=(w3m-img fonts-powerline default-jre xz-utils lm-sensors unrar npm docker.io ddterm)
     sudo apt update && sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
     ;;
   dnf)
-    DISTRO_BASE=(gcc-c++ openssh-server fd-find mtr)
-    DISTRO_DESKTOP=(powerline-fonts java-latest-openjdk xz)
+    DISTRO_BASE=(gcc-c++ openssh-server fd-find mtr iproute nmap-ncat p7zip python3-pip pipx)
+    DISTRO_DESKTOP=(powerline-fonts java-latest-openjdk xz lm_sensors npm docker)
     sudo dnf upgrade -y
     ;;
   pacman)
-    DISTRO_BASE=(openssh fd mtr lazygit)
-    DISTRO_DESKTOP=(powerline-fonts jre-openjdk xz)
+    DISTRO_BASE=(openssh fd mtr lazygit iproute2 openbsd-netcat 7zip python-pip python-pipx)
+    DISTRO_DESKTOP=(powerline-fonts jre-openjdk xz lm_sensors unrar npm docker)
     sudo pacman -Syu --noconfirm
     ;;
   zypper)
-    DISTRO_BASE=(gcc-c++ openssh fd mtr lazygit)
-    DISTRO_DESKTOP=(powerline-fonts java-21-openjdk xz)
+    DISTRO_BASE=(gcc-c++ openssh fd mtr lazygit iproute2 netcat-openbsd 7zip python3-pip python3-pipx)
+    DISTRO_DESKTOP=(powerline-fonts java-21-openjdk xz sensors unrar npm docker)
     sudo zypper refresh && sudo zypper update -y
     ;;
 esac
@@ -206,6 +209,39 @@ install_nerd_font() {
   fi
 }
 
+install_asus_numberpad() {
+  local dmi_vendor_file="${DMI_VENDOR_FILE:-/sys/class/dmi/id/sys_vendor}"
+  local input_devices_file="${INPUT_DEVICES_FILE:-/proc/bus/input/devices}"
+  local numberpad_dir="${NUMBERPAD_INSTALL_DIR:-/usr/share/asus-numberpad-driver}"
+  local numberpad_repo="${NUMBERPAD_REPO_URL:-https://github.com/asus-linux-drivers/asus-numberpad-driver.git}"
+
+  [[ -d "$numberpad_dir" ]] && return 0
+  [[ -r "$dmi_vendor_file" && -r "$input_devices_file" ]] || return 0
+
+  grep -qi "asus" "$dmi_vendor_file" 2>/dev/null || return 0
+  grep -qiE 'Name=".*(ASUE|ASCE|ASUP|ASCP|ASUF|ASCF|ELAN|FTE|GDX|Elan Touchpad).*Touchpad"' "$input_devices_file" 2>/dev/null || return 0
+
+  if ! command -v git &>/dev/null; then
+    echo "Figyelem: git hiányzik az asus-numberpad-driver telepítéséhez." >&2
+    return 0
+  fi
+
+  if [[ -t 0 || "${NUMBERPAD_FORCE_INSTALL:-0}" == "1" ]]; then
+    echo "==> ASUS NumberPad touchpad észlelve, driver telepítése..."
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    if git clone --depth 1 "$numberpad_repo" "$tmp_dir"; then
+      (cd "$tmp_dir" && bash install.sh) || echo "Figyelem: asus-numberpad-driver telepítése megszakadt vagy sikertelen." >&2
+    else
+      echo "Figyelem: asus-numberpad-driver letöltése sikertelen." >&2
+    fi
+    rm -rf "$tmp_dir"
+  else
+    echo "==> ASUS NumberPad touchpad észlelve, de nem-interaktív módban a driver telepítése kihagyva."
+    echo "    Kézi telepítéshez futtasd: git clone $numberpad_repo /tmp/asus-numberpad-driver && cd /tmp/asus-numberpad-driver && bash install.sh"
+  fi
+}
+
 # Alap csomagok (mindig)
 for pkg in "${BASE_PKGS[@]}" "${DISTRO_BASE[@]}"; do
   install_pkg "$pkg"
@@ -237,6 +273,10 @@ else
   install_uex
   install_lazygit
   install_nerd_font
+  install_asus_numberpad
+  if command -v pipx &>/dev/null && ! command -v gallery-dl &>/dev/null; then
+    pipx install gallery-dl || echo "Figyelmeztetés: gallery-dl telepítése sikertelen." >&2
+  fi
 fi
 
 # --- 5. ZSH ÉS KONFIGOK ---

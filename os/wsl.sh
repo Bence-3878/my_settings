@@ -41,9 +41,9 @@ fi
 # --- 2. CSOMAGLISTÁK (WSL-re optimalizálva) ---
 BASE_PKGS=(
   ca-certificates tar mc zsh git curl fzf tree htop btop tmux ranger
-  micro unzip inxi hexedit
-  eza fastfetch tealdeer sl gcc clang
-  ripgrep ncdu duf jq trash-cli
+  micro unzip zip inxi hexedit
+  eza fastfetch tealdeer sl gcc clang make valgrind
+  ripgrep ncdu duf jq trash-cli rsync nmap
   bat xclip wl-clipboard
 )
 
@@ -63,23 +63,23 @@ PM="$(detect_pm)"
 DISTRO_BASE=()
 case "$PM" in
   apt)
-    DISTRO_BASE=(gh openssh-client g++ fd-find mtr-tiny xz-utils fontconfig wslu)
+    DISTRO_BASE=(gh openssh-client g++ fd-find mtr-tiny xz-utils fontconfig wslu iproute2 netcat-openbsd 7zip python-is-python3 python3-pip python3-venv pipx)
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update && \
       $SUDO env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
     ;;
   dnf)
-    DISTRO_BASE=(gh openssh-clients gcc-c++ fd-find mtr xz fontconfig util-linux-user)
+    DISTRO_BASE=(gh openssh-clients gcc-c++ fd-find mtr xz fontconfig util-linux-user iproute nmap-ncat p7zip python3-pip pipx)
     $SUDO dnf upgrade -y
     ;;
   pacman)
-    DISTRO_BASE=(github-cli openssh fd mtr lazygit xz fontconfig)
+    DISTRO_BASE=(github-cli openssh fd mtr lazygit xz fontconfig iproute2 openbsd-netcat 7zip python-pip python-pipx)
     if [[ ! -s /etc/pacman.d/gnupg/pubring.gpg ]]; then
       $SUDO pacman-key --init && $SUDO pacman-key --populate archlinux
     fi
     $SUDO pacman -Syu --noconfirm
     ;;
   zypper)
-    DISTRO_BASE=(gh openssh gcc-c++ fd mtr lazygit xz fontconfig)
+    DISTRO_BASE=(gh openssh gcc-c++ fd mtr lazygit xz fontconfig iproute2 netcat-openbsd 7zip python3-pip python3-pipx)
     $SUDO zypper refresh && $SUDO zypper update -y
     ;;
 esac
