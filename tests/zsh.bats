@@ -5,9 +5,42 @@ setup() {
 }
 
 @test "zsh konfigurációs fájlok szintaxisa hibátlan (zsh -n)" {
-    run zsh -n "$REPO_ROOT/zsh/zshrc" "$REPO_ROOT/zsh/aliases.zsh" "$REPO_ROOT/zsh/themes/my.zsh-theme"
+    local files=(
+        "$REPO_ROOT/zsh/zshrc"
+        "$REPO_ROOT/zsh/aliases.zsh"
+        "$REPO_ROOT/zsh/aliases.local.zsh.example"
+        "$REPO_ROOT/zsh/themes/my.zsh-theme"
+        "$REPO_ROOT/zsh/themes/p10k.zsh-theme"
+    )
+    [[ -f "$REPO_ROOT/zsh/aliases.local.zsh" ]] && files+=("$REPO_ROOT/zsh/aliases.local.zsh")
+
+    run zsh -n "${files[@]}"
 
     [ "$status" -eq 0 ]
+}
+
+@test "aliases.zsh va és új globális aliasok megfelelően működnek" {
+    local work="$BATS_TEST_TMPDIR/venv_proj"
+    mkdir -p "$work/.venv/bin"
+    printf 'export TEST_VENV_ACTIVE=1\n' > "$work/.venv/bin/activate"
+
+    run zsh -c "
+        cd '$work'
+        source '$REPO_ROOT/zsh/aliases.zsh'
+        va
+        echo \"VENV=\$TEST_VENV_ACTIVE\"
+        alias df
+    "
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"VENV=1"* ]]
+    [[ "$output" == *"df='df -h'"* ]]
+
+    run zsh -c "cd '$BATS_TEST_TMPDIR' && source '$REPO_ROOT/zsh/aliases.zsh' && va"
+    [ "$status" -eq 1 ]
+}
+
+@test "zshrc tartalmazza az aliases.zsh betöltését" {
+    grep -q 'aliases\.zsh' "$REPO_ROOT/zsh/zshrc"
 }
 
 @test "aliases.zsh mkcd létrehozza a mappát és belép, üres paraméternél 1-gyel kilép" {
@@ -23,7 +56,44 @@ setup() {
     [ "$status" -eq 1 ]
 }
 
-@test "my.zsh-theme prompt_virtualenv kezeli a .venv szülő mappát és a conda-t" {
+@test "aliases.zsh Debian/Ubuntu batcat és fdfind aliasokat állít be, ha bat/fd nincs" {
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    local zsh_bin
+    zsh_bin="$(command -v zsh)"
+    mkdir -p "$clean_bin"
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/batcat"
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/fdfind"
+    chmod +x "$clean_bin/batcat" "$clean_bin/fdfind"
+
+    PATH="$clean_bin" run "$zsh_bin" -c "
+        source '$REPO_ROOT/zsh/aliases.zsh'
+        alias bat
+        alias cat
+        alias fd
+    "
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"bat=batcat"* ]]
+    [[ "$output" == *"cat='batcat --paging=never'"* ]]
+    [[ "$output" == *"fd=fdfind"* ]]
+}
+
+@test "aliases.zsh zhelp kilistázza az aktív pluginokat és leírásukat" {
+    run zsh -c "
+        plugins=(git fzf-tab ismeretlen-plugin)
+        source '$REPO_ROOT/zsh/aliases.zsh'
+        zhelp
+    "
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Aktív Zsh pluginok:"* ]]
+    [[ "$output" == *"git"* ]]
+    [[ "$output" == *"Git aliasok"* ]]
+    [[ "$output" == *"ismeretlen-plugin"* ]]
+    [[ "$output" == *"(nincs leírás)"* ]]
+}
+
+@test "my.zsh-theme prompt_virtualenv kezeli a .venv szülő mappát, sima nevet, %-jelet és a conda-t" {
     run zsh -c "
         source '$REPO_ROOT/zsh/themes/my.zsh-theme'
         VIRTUAL_ENV='/tmp/my_project/.venv'
@@ -35,6 +105,15 @@ setup() {
 
     run zsh -c "
         source '$REPO_ROOT/zsh/themes/my.zsh-theme'
+        VIRTUAL_ENV='/tmp/envs/100%custom'
+        CONDA_DEFAULT_ENV=''
+        prompt_virtualenv
+    "
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"py:100%%custom"* ]]
+
+    run zsh -c "
+        source '$REPO_ROOT/zsh/themes/my.zsh-theme'
         VIRTUAL_ENV=''
         CONDA_DEFAULT_ENV='ml-env'
         prompt_virtualenv
@@ -43,7 +122,7 @@ setup() {
     [[ "$output" == *"py:ml-env"* ]]
 }
 
-@test "my.zsh-theme build_rprompt jelzi a hibakódot és a futási időt" {
+@test "my.zsh-theme build_rprompt jelzi a hibakódot, formázza a futási időt és elrejti őket 0/rövid parancsnál" {
     run zsh -c "
         source '$REPO_ROOT/zsh/themes/my.zsh-theme'
         _MY_CMD_ELAPSED=125
@@ -52,4 +131,22 @@ setup() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"✘ 42"* ]]
     [[ "$output" == *"⏱ 2m 5s"* ]]
+
+    run zsh -c "
+        source '$REPO_ROOT/zsh/themes/my.zsh-theme'
+        _MY_CMD_ELAPSED=3665
+        build_rprompt 0
+    "
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"✘"* ]]
+    [[ "$output" == *"⏱ 1h 1m 5s"* ]]
+
+    run zsh -c "
+        source '$REPO_ROOT/zsh/themes/my.zsh-theme'
+        _MY_CMD_ELAPSED=1
+        build_rprompt 0
+    "
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"✘"* ]]
+    [[ "$output" != *"⏱"* ]]
 }

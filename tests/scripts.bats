@@ -66,6 +66,26 @@ EOF
     [ -s "$BATS_TEST_TMPDIR/dconf_input.txt" ]
 }
 
+@test "link_configs.sh kihagyja a ddterm betöltést DBUS nélkül vagy server profilnál" {
+    local dconf_log="$BATS_TEST_TMPDIR/dconf_skip.log"
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/dconf"
+#!/usr/bin/env bash
+echo "dconf \$*" >> "$dconf_log"
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/bin/dconf"
+
+    # DBUS nincs beállítva desktop módban
+    unset DBUS_SESSION_BUS_ADDRESS
+    run "$TMP_REPO/scripts/link_configs.sh" desktop
+    [ "$status" -eq 0 ]
+    [ ! -e "$dconf_log" ]
+
+    # DBUS van, de server profilnál nem tölti be a ddterm-et
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake-dbus" run "$TMP_REPO/scripts/link_configs.sh" server
+    [ "$status" -eq 0 ]
+    [ ! -e "$dconf_log" ]
+}
+
 # --- setup_micro.sh ---
 
 @test "setup_micro.sh telepíti a hiányzó micro-t apt-get-tel és a hiányzó pluginokat" {
@@ -152,26 +172,19 @@ EOF
         mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
     done
 
-    printf '#!/usr/bin/env bash\necho "curl" >> "%s"\n' "$log_file" > "$BATS_TEST_TMPDIR/bin/curl"
-    printf '#!/usr/bin/env bash\necho "git" >> "%s"\n' "$log_file" > "$BATS_TEST_TMPDIR/bin/git"
-    printf '#!/usr/bin/env bash\necho "sudo" >> "%s"\n' "$log_file" > "$BATS_TEST_TMPDIR/bin/sudo"
-    printf '#!/usr/bin/env bash\necho "chsh" >> "%s"\n' "$log_file" > "$BATS_TEST_TMPDIR/bin/chsh"
+    printf '#!/usr/bin/env bash\necho "curl %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/curl"
+    printf '#!/usr/bin/env bash\necho "git %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/git"
+    printf '#!/usr/bin/env bash\necho "sudo %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/sudo"
+    printf '#!/usr/bin/env bash\necho "chsh %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/chsh"
     printf '#!/usr/bin/env bash\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/zsh"
     chmod +x "$BATS_TEST_TMPDIR/bin/"*
 
-    local expected_zsh
-    if [[ -x /usr/bin/zsh ]]; then
-        expected_zsh="/usr/bin/zsh"
-    elif [[ -x /bin/zsh ]]; then
-        expected_zsh="/bin/zsh"
-    else
-        expected_zsh="$BATS_TEST_TMPDIR/bin/zsh"
-    fi
-
-    SHELL="$expected_zsh" run "$TMP_REPO/scripts/setup_zsh.sh"
+    SHELL="/bin/bash" run "$TMP_REPO/scripts/setup_zsh.sh"
 
     [ "$status" -eq 0 ]
-    [ ! -e "$log_file" ]
+    ! grep -q '^curl ' "$log_file"
+    ! grep -q '^git ' "$log_file"
+    grep -q '^sudo chsh -s .*zsh' "$log_file"
 }
 
 # --- setup_ssh.sh ---
@@ -203,38 +216,47 @@ EOF
     [ "$(stat -c '%a' "$HOME/.ssh/config")" = "600" ]
 }
 
-@test "setup_ssh.sh server mód konfigurálja az sshd-t és újratölti a szolgáltatást" {
+@test "setup_ssh.sh server mód konfigurálja az sshd-t és újratölti a szolgáltatást (sshd fallback-kal)" {
     local log_file="$BATS_TEST_TMPDIR/ssh_server.log"
     local fake_sshd_conf="$BATS_TEST_TMPDIR/sshd_config"
+    local fake_sshd_dir="$BATS_TEST_TMPDIR/sshd_config.d"
     touch "$fake_sshd_conf"
 
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/sshd"
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/xauth"
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/systemctl"
+#!/usr/bin/env bash
+echo "systemctl \$*" >> "$log_file"
+# Szimuláljuk, hogy az 'ssh' service nincs, ezért az 'sshd'-re kell essen vissza
+if [[ "\$*" == "reload ssh" ]]; then
+  exit 1
+fi
+exit 0
+EOF
     cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
 #!/usr/bin/env bash
 echo "sudo \$*" >> "$log_file"
-case "\$1" in
-  mkdir|sshd|systemctl) exit 0 ;;
-  grep) shift; grep "\${@//\/etc\/ssh\/sshd_config/$fake_sshd_conf}" ;;
-  tee)
-    shift
-    if [[ "\$1" == "-a" ]]; then
-      cat >> "$fake_sshd_conf"
-    else
-      cat > "$BATS_TEST_TMPDIR/99-x11.conf"
-    fi
-    ;;
-esac
+args=()
+for arg in "\$@"; do
+  case "\$arg" in
+    /etc/ssh/sshd_config) args+=("$fake_sshd_conf") ;;
+    /etc/ssh/sshd_config.d) args+=("$fake_sshd_dir") ;;
+    /etc/ssh/sshd_config.d/99-x11.conf) args+=("$fake_sshd_dir/99-x11.conf") ;;
+    *) args+=("\$arg") ;;
+  esac
+done
+exec "\${args[@]}"
 EOF
     chmod +x "$BATS_TEST_TMPDIR/bin/"*
 
     run "$TMP_REPO/scripts/setup_ssh.sh" server
 
     [ "$status" -eq 0 ]
-    grep -q "X11Forwarding yes" "$BATS_TEST_TMPDIR/99-x11.conf"
+    grep -q "X11Forwarding yes" "$fake_sshd_dir/99-x11.conf"
     grep -q '^Include /etc/ssh/sshd_config.d/\*\.conf' "$fake_sshd_conf"
     grep -q "sudo sshd -t" "$log_file"
-    grep -q "sudo systemctl reload ssh" "$log_file"
+    grep -q "systemctl reload ssh" "$log_file"
+    grep -q "systemctl reload sshd" "$log_file"
 }
 
 # --- add_ssh_host.sh ---
@@ -262,6 +284,21 @@ EOF
     grep -q 'Port 2222' "$HOME/.ssh/config.d/99-local.conf"
     grep -q 'IdentityFile ~/.ssh/id_ed25519' "$HOME/.ssh/config.d/99-local.conf"
     [[ "$output" == *"már létezik"* ]]
+}
+
+@test "add_ssh_host.sh Enter esetén alapértelmezett User/Port értékeket használ és kihagyja az üres címet" {
+    local input_file="$BATS_TEST_TMPDIR/inputs_defaults.txt"
+    printf 'i\nurescim\n\ni\nvps\n10.0.0.5\n\n\n\nn\n' > "$input_file"
+
+    USER="tesztuser" run script -q -e -c "$TMP_REPO/scripts/add_ssh_host.sh" /dev/null < "$input_file"
+
+    [ "$status" -eq 0 ]
+    ! grep -q '^Host urescim$' "$HOME/.ssh/config.d/99-local.conf"
+    grep -q '^Host vps$' "$HOME/.ssh/config.d/99-local.conf"
+    grep -q 'HostName 10.0.0.5' "$HOME/.ssh/config.d/99-local.conf"
+    grep -q 'User tesztuser' "$HOME/.ssh/config.d/99-local.conf"
+    grep -q 'Port 22' "$HOME/.ssh/config.d/99-local.conf"
+    ! grep -q 'IdentityFile' "$HOME/.ssh/config.d/99-local.conf"
 }
 
 # --- update.sh ---
@@ -341,17 +378,24 @@ EOF
     [[ "$output" == *"Minden frissítve (server profil)."* ]]
 }
 
-@test "update.sh --no-system kihagyja a rendszercsomagok frissítését" {
-    local log_file="$BATS_TEST_TMPDIR/update_nosys.log"
+@test "update.sh --no-system kihagyja a rendszercsomagok frissítését, de frissíti a konfigokat" {
+    local sys_log="$BATS_TEST_TMPDIR/update_sys.log"
     mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
     for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
         mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
     done
 
-    printf '#!/usr/bin/env bash\necho "apt %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/apt"
-    printf '#!/usr/bin/env bash\necho "flatpak %s" >> "%s"\n' '$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/flatpak"
+    # Fontos: sudo ténylegesen továbbadja a parancsot, így ha mégis hívódna apt, bekerülne a sys_log-ba
+    cat << 'EOF' > "$BATS_TEST_TMPDIR/bin/sudo"
+#!/usr/bin/env bash
+exec env "$@"
+EOF
+    printf '#!/usr/bin/env bash\necho "apt %s" >> "%s"\n' '$*' "$sys_log" > "$BATS_TEST_TMPDIR/bin/apt"
+    printf '#!/usr/bin/env bash\necho "dnf %s" >> "%s"\n' '$*' "$sys_log" > "$BATS_TEST_TMPDIR/bin/dnf"
+    printf '#!/usr/bin/env bash\necho "pacman %s" >> "%s"\n' '$*' "$sys_log" > "$BATS_TEST_TMPDIR/bin/pacman"
+    printf '#!/usr/bin/env bash\necho "zypper %s" >> "%s"\n' '$*' "$sys_log" > "$BATS_TEST_TMPDIR/bin/zypper"
+    printf '#!/usr/bin/env bash\necho "flatpak %s" >> "%s"\n' '$*' "$sys_log" > "$BATS_TEST_TMPDIR/bin/flatpak"
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/zsh"
-    printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/sudo"
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/chsh"
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/micro"
     printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/tldr"
@@ -361,5 +405,6 @@ EOF
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"kihagyva (--no-system)"* ]]
-    [ ! -e "$log_file" ]
+    [ ! -e "$sys_log" ]
+    [ -L "$HOME/.zshrc" ]
 }

@@ -137,3 +137,20 @@ setup() {
     [[ "$output" == *"sikertelen kicsomagolás"* ]]
     [ -f "$work/bad.zip" ]
 }
+
+@test "unzip.sh több fájlnál a hibás után is folytatja a többi érvényes archívummal" {
+    local work="$BATS_TEST_TMPDIR/work"
+    mkdir -p "$work/src_files"
+    echo "ok tartalom" > "$work/src_files/ok.txt"
+    echo "nem zip" > "$work/notes.txt"
+    echo "serult" > "$work/broken.zip"
+    (cd "$work/src_files" && zip -q "$work/good.zip" ok.txt)
+
+    run "$REPO_ROOT/bin/unzip.sh" "$work/notes.txt" "$work/broken.zip" "$work/good.zip"
+
+    [ "$status" -eq 0 ]
+    [ -f "$work/notes.txt" ]
+    [ -f "$work/broken.zip" ]
+    [ ! -e "$work/good.zip" ]
+    [ "$(cat "$work/good/ok.txt")" = "ok tartalom" ]
+}

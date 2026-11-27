@@ -82,6 +82,10 @@ create_temp_repo() {
 }
 
 @test "install.sh Linux esetén továbbadja az argumentumokat az os/linux.sh-nak" {
+    if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+        skip "WSL hoston a /proc/version mindig WSL-t jelez"
+    fi
+
     local tmp_repo
     tmp_repo="$(create_temp_repo)"
     printf '#!/usr/bin/env bash\necho "ARGS:$*"\n' > "$tmp_repo/os/linux.sh"
@@ -232,10 +236,15 @@ EOF
     [[ "$output" == *"ufw"* ]]
 }
 
-@test "os/linux.sh --desktop X11-gyel telepíti az asztali, X11 és flatpak csomagokat" {
+@test "os/linux.sh --desktop X11-gyel telepíti az asztali, X11, flatpak és extra csomagokat" {
     local tmp_repo
     tmp_repo="$(create_temp_repo)"
     local log_file="$BATS_TEST_TMPDIR/desktop.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname jq chmod; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
 
     cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
 #!/usr/bin/env bash
@@ -244,6 +253,10 @@ EOF
     cat << EOF > "$BATS_TEST_TMPDIR/bin/apt"
 #!/usr/bin/env bash
 echo "apt \$*" >> "$log_file"
+if [[ "\$*" == *"espanso.deb"* ]]; then
+  printf '#!/usr/bin/env bash\necho "espanso %s" >> "%s"\n' '\$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/espanso"
+  chmod +x "$BATS_TEST_TMPDIR/bin/espanso"
+fi
 exit 0
 EOF
     cat << EOF > "$BATS_TEST_TMPDIR/bin/flatpak"
@@ -251,26 +264,187 @@ EOF
 echo "flatpak \$*" >> "$log_file"
 exit 0
 EOF
-    for extra in espanso uex lazygit antigravity chsh tldr; do
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/curl"
+#!/usr/bin/env bash
+echo "curl \$*" >> "$log_file"
+out=""
+prev=""
+for arg in "\$@"; do
+  if [[ "\$prev" == "-o" ]]; then
+    out="\$arg"
+  fi
+  prev="\$arg"
+done
+if [[ -n "\$out" ]]; then
+  printf 'dummy' > "\$out"
+elif [[ "\$*" == *"api.github.com/repos/jesseduffield/lazygit"* ]]; then
+  echo '{"tag_name":"v0.44.1"}'
+fi
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/tar"
+#!/usr/bin/env bash
+echo "tar \$*" >> "$log_file"
+if [[ "\$*" == *"-xf"* ]]; then
+  prev=""
+  for arg in "\$@"; do
+    if [[ "\$prev" == "-C" ]]; then
+      touch "\$arg/JetBrainsMono.ttf"
+    fi
+    prev="\$arg"
+  done
+fi
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/fc-cache"
+#!/usr/bin/env bash
+echo "fc-cache \$*" >> "$log_file"
+EOF
+    for extra in chsh tldr; do
         printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/$extra"
     done
-    mkdir -p "$HOME/.local/share/fonts/JetBrainsMono"
-    touch "$HOME/.local/share/fonts/JetBrainsMono/JetBrainsMono.ttf"
     mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
     for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
         mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
     done
     chmod +x "$BATS_TEST_TMPDIR/bin/"*
 
-    XDG_SESSION_TYPE="x11" run "$tmp_repo/os/linux.sh" --desktop < /dev/null
+    XDG_SESSION_TYPE="x11" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
+        run "$tmp_repo/os/linux.sh" --desktop < /dev/null
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"Kiválasztott profil: desktop"* ]]
     grep -q "apt install -y terminator" "$log_file"
     grep -q "apt install -y numlockx" "$log_file"
     grep -q "flatpak install -y flathub org.gimp.GIMP org.remmina.Remmina" "$log_file"
+    grep -q "espanso-debian-x11-amd64.deb" "$log_file"
+    grep -q "espanso service register" "$log_file"
+    grep -q "espanso start" "$log_file"
+    grep -q "uex_amd64.deb" "$log_file"
+    grep -q "lazygit_0.44.1_Linux_" "$log_file"
+    grep -q "tar -xz -C /usr/local/bin lazygit" "$log_file"
+    grep -q "JetBrainsMono.tar.xz" "$log_file"
+    grep -q "fc-cache -f $HOME/.local/share/fonts/JetBrainsMono" "$log_file"
     [ -L "$HOME/.config/terminator/config" ]
     grep -q 'export MY_SETTINGS_PROFILE="desktop"' "$HOME/.my_settings_env"
+}
+
+@test "os/wsl.sh --wsl telepíti a csomagokat, lazygit-et, zsh-t, konfigokat és binárisokat" {
+    local tmp_repo
+    tmp_repo="$(create_temp_repo)"
+    local log_file="$BATS_TEST_TMPDIR/wsl.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname jq chmod; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
+#!/usr/bin/env bash
+echo "sudo \$*" >> "$log_file"
+if [[ "\${1:-}" == "-v" ]]; then
+  exit 0
+fi
+exec "\$@"
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/apt-get"
+#!/usr/bin/env bash
+echo "apt-get \$*" >> "$log_file"
+exit 0
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/curl"
+#!/usr/bin/env bash
+echo "curl \$*" >> "$log_file"
+if [[ "\$*" == *"api.github.com/repos/jesseduffield/lazygit"* ]]; then
+  echo '{"tag_name":"v0.44.1"}'
+fi
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/tar"
+#!/usr/bin/env bash
+echo "tar \$*" >> "$log_file"
+exit 0
+EOF
+    for extra in chsh tldr; do
+        printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/$extra"
+    done
+    mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+    for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
+        mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
+    done
+    chmod +x "$BATS_TEST_TMPDIR/bin/"*
+
+    WSL_DISTRO_NAME="Ubuntu" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
+        run "$tmp_repo/os/wsl.sh" --wsl
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Kiválasztott profil: wsl (WSL környezet)"* ]]
+    [[ "$output" == *"WSL disztribúció: Ubuntu"* ]]
+    grep -q "apt-get update" "$log_file"
+    grep -q "apt-get upgrade -y" "$log_file"
+    grep -q "apt-get install -y ca-certificates tar mc zsh" "$log_file"
+    grep -q "tar -xz -C /usr/local/bin lazygit" "$log_file"
+    [ -L "$HOME/.zshrc" ]
+    grep -q 'export MY_SETTINGS_PROFILE="wsl"' "$HOME/.my_settings_env"
+}
+
+@test "os/wsl.sh --server csoportos hiba esetén egyenként telepít és jelenti a kihagyott csomagokat" {
+    local tmp_repo
+    tmp_repo="$(create_temp_repo)"
+    local log_file="$BATS_TEST_TMPDIR/wsl_fallback.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname chmod; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "-v" ]]; then exit 0; fi
+exec "\$@"
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/apt-get"
+#!/usr/bin/env bash
+echo "apt-get \$*" >> "$log_file"
+if [[ "\$1" == "install" ]]; then
+  # Csoportos telepítésnél elbukik, egyenként csak a 'sl' bukik el
+  if [[ "\$#" -gt 3 ]] || [[ "\$3" == "sl" ]]; then
+    exit 1
+  fi
+fi
+exit 0
+EOF
+    printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/chsh"
+    mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+    for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
+        mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
+    done
+    chmod +x "$BATS_TEST_TMPDIR/bin/"*
+
+    PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$tmp_repo/os/wsl.sh" --server
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"egyenkénti telepítés következik"* ]]
+    [[ "$output" == *"Nem települt (kihagyva): sl"* ]]
+    grep -q "apt-get install -y zsh" "$log_file"
+    grep -q 'export MY_SETTINGS_PROFILE="server"' "$HOME/.my_settings_env"
+}
+
+@test "os/wsl.sh hibával áll le, ha nem root és nincs sudo, vagy ismeretlen a csomagkezelő" {
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash dirname cd pwd echo; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+    printf '#!/bin/sh\necho 1000\n' > "$clean_bin/id"
+    chmod +x "$clean_bin/id"
+
+    PATH="$clean_bin" run /bin/bash "$REPO_ROOT/os/wsl.sh" --wsl
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"nincs 'sudo' telepítve"* ]]
+
+    printf '#!/bin/sh\necho 0\n' > "$clean_bin/id"
+    chmod +x "$clean_bin/id"
+    PATH="$clean_bin" run /bin/bash "$REPO_ROOT/os/wsl.sh" --wsl
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Nem támogatott csomagkezelő"* ]]
 }
 
 @test "bootstrap.sh frissíti a meglévő repót és továbbadja a kapcsolókat az install.sh-nak" {
@@ -314,6 +488,45 @@ EOF
     [[ "$output" == *"CLONED_INSTALL:--desktop"* ]]
 }
 
+@test "bootstrap.sh telepíti a hiányzó git-et apt-tal, klónoz és elindítja az install.sh-t" {
+    local log_file="$BATS_TEST_TMPDIR/bootstrap_apt.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash env mkdir chmod echo cat; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
+#!/usr/bin/env bash
+exec env "\$@"
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/apt"
+#!/usr/bin/env bash
+echo "apt \$*" >> "$log_file"
+if [[ "\$*" == *"install -y git"* ]]; then
+  cat << 'GIT' > "$BATS_TEST_TMPDIR/bin/git"
+#!/usr/bin/env bash
+echo "git \$*" >> "$log_file"
+if [[ "\$1" == "clone" ]]; then
+  mkdir -p "\$3"
+  printf '#!/usr/bin/env bash\necho "BOOT_INSTALL:\$*"\n' > "\$3/install.sh"
+  chmod +x "\$3/install.sh"
+fi
+GIT
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+fi
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/bin/sudo" "$BATS_TEST_TMPDIR/bin/apt"
+
+    PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$REPO_ROOT/bootstrap.sh" --server
+
+    [ "$status" -eq 0 ]
+    grep -q "apt update" "$log_file"
+    grep -q "apt install -y git" "$log_file"
+    grep -q "git clone .*my_settings" "$log_file"
+    [[ "$output" == *"BOOT_INSTALL:--server"* ]]
+}
+
 @test "bootstrap.sh hibával áll le, ha nincs git és csomagkezelő sem" {
     local isolated_bin="$BATS_TEST_TMPDIR/isolated_bin"
     mkdir -p "$isolated_bin"
@@ -327,14 +540,82 @@ EOF
     [[ "$output" == *"Telepítsd a git-et manuálisan"* ]]
 }
 
-@test "setup_micro.sh létrehozza a settings.json szimlinket" {
+@test "os/linux.sh --desktop ASUS NumberPad laptopon automatikusan letölti és elindítja a drivert, más gépen kihagyja" {
     local tmp_repo
     tmp_repo="$(create_temp_repo)"
-    printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/micro"
-    chmod +x "$BATS_TEST_TMPDIR/bin/micro"
+    local log_file="$BATS_TEST_TMPDIR/numberpad.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname jq chmod touch mktemp; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
 
-    run "$tmp_repo/scripts/setup_micro.sh"
+    printf '#!/usr/bin/env bash\nexec env "$@"\n' > "$BATS_TEST_TMPDIR/bin/sudo"
+    for cmd in apt flatpak tar fc-cache chsh tldr; do
+        printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/$cmd"
+    done
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/curl"
+#!/usr/bin/env bash
+out="" ; prev=""
+for arg in "\$@"; do
+  [[ "\$prev" == "-o" ]] && out="\$arg"
+  prev="\$arg"
+done
+if [[ -n "\$out" ]]; then
+  printf 'dummy' > "\$out"
+elif [[ "\$*" == *"api.github.com/repos/jesseduffield/lazygit"* ]]; then
+  echo '{"tag_name":"v0.44.1"}'
+fi
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/git"
+#!/usr/bin/env bash
+echo "git \$*" >> "$log_file"
+if [[ "\$1" == "clone" ]]; then
+  dest="\${@: -1}"
+  mkdir -p "\$dest"
+  printf '#!/usr/bin/env bash\necho "NUMBERPAD_INSTALL_RAN" >> "%s"\n' "$log_file" > "\$dest/install.sh"
+  chmod +x "\$dest/install.sh"
+fi
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/bin/"*
+    mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+    for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
+        mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
+    done
+
+    local dmi_file="$BATS_TEST_TMPDIR/sys_vendor"
+    local input_file="$BATS_TEST_TMPDIR/input_devices"
+    local np_dir="$BATS_TEST_TMPDIR/installed_np"
+
+    # 1. ASUS + NumberPad touchpad -> telepít
+    echo "ASUSTeK COMPUTER INC." > "$dmi_file"
+    printf 'N: Name="ASUE140D:00 04F3:31B9 Touchpad"\n' > "$input_file"
+
+    DMI_VENDOR_FILE="$dmi_file" INPUT_DEVICES_FILE="$input_file" NUMBERPAD_INSTALL_DIR="$np_dir" \
+        NUMBERPAD_FORCE_INSTALL=1 XDG_SESSION_TYPE="wayland" \
+        PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$tmp_repo/os/linux.sh" --desktop
 
     [ "$status" -eq 0 ]
-    [ -L "$HOME/.config/micro/settings.json" ]
+    grep -q "asus-numberpad-driver" "$log_file"
+    grep -q "NUMBERPAD_INSTALL_RAN" "$log_file"
+
+    # 2. Már telepített -> kihagyja
+    : > "$log_file"
+    mkdir -p "$np_dir"
+    DMI_VENDOR_FILE="$dmi_file" INPUT_DEVICES_FILE="$input_file" NUMBERPAD_INSTALL_DIR="$np_dir" \
+        NUMBERPAD_FORCE_INSTALL=1 XDG_SESSION_TYPE="wayland" \
+        PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$tmp_repo/os/linux.sh" --desktop
+
+    [ "$status" -eq 0 ]
+    ! grep -q "NUMBERPAD_INSTALL_RAN" "$log_file"
+
+    # 3. Nem ASUS gép -> kihagyja
+    rmdir "$np_dir"
+    echo "LENOVO" > "$dmi_file"
+    DMI_VENDOR_FILE="$dmi_file" INPUT_DEVICES_FILE="$input_file" NUMBERPAD_INSTALL_DIR="$np_dir" \
+        NUMBERPAD_FORCE_INSTALL=1 XDG_SESSION_TYPE="wayland" \
+        PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$tmp_repo/os/linux.sh" --desktop
+
+    [ "$status" -eq 0 ]
+    ! grep -q "NUMBERPAD_INSTALL_RAN" "$log_file"
 }
