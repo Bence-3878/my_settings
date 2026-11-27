@@ -4,18 +4,24 @@ alias nano='$EDITOR'
 alias nano2='/bin/nano'
 
 # Alkalmazások
-alias clion='nohup ~/JetBrains/CLion/bin/clion.sh >/dev/null 2>&1 &'
-alias pycharm='nohup ~/JetBrains/pycharm/bin/pycharm.sh >/dev/null 2>&1 &'
+if ! command -v clion &>/dev/null && [[ -x "$HOME/JetBrains/CLion/bin/clion.sh" ]]; then
+  alias clion='nohup ~/JetBrains/CLion/bin/clion.sh >/dev/null 2>&1 &'
+fi
+if ! command -v pycharm &>/dev/null && [[ -x "$HOME/JetBrains/pycharm/bin/pycharm.sh" ]]; then
+  alias pycharm='nohup ~/JetBrains/pycharm/bin/pycharm.sh >/dev/null 2>&1 &'
+fi
 alias beep="mplayer \"$MY_SETTINGS_DIR/assets/done.mp3\" >/dev/null 2>&1"
 
 # Függvények
-#zshconfig() {
-#  "$EDITOR" "$MY_SETTINGS_DIR/zshrc"
-#}
+zshconfig() {
+  "$EDITOR" "$MY_SETTINGS_DIR/zsh/zshrc"
+}
 
 aliases() {
   "$EDITOR" "$MY_SETTINGS_DIR/zsh/aliases.zsh"
 }
+
+alias reload='source ~/.zshrc'
 
 #kra() {
 #  mkdir -p kra
@@ -84,6 +90,39 @@ fi
 # Egyéb gyorsparancsok
 command -v lazygit &>/dev/null && alias lg='lazygit'
 command -v trash-put &>/dev/null && alias del='trash-put'
+alias df='df -h'
+command -v hexdump &>/dev/null && alias hd='hexdump -C'
+command -v ip &>/dev/null && alias ipa='ip -c a'
+command -v ping &>/dev/null && alias p8='ping -c 5 8.8.8.8'
+command -v journalctl &>/dev/null && alias jerr='journalctl -b -p err'
+command -v valgrind &>/dev/null && alias vg='valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes'
+command -v gcc &>/dev/null && alias gccd='gcc -ggdb -O0 -Wall -Wextra'
+command -v unzip.sh &>/dev/null && alias uz='unzip.sh'
+command -v my-settings-update &>/dev/null && alias sysup='my-settings-update'
+
+if command -v gh &>/dev/null; then
+  alias ghprc='gh pr create'
+  alias ghprs='gh pr status'
+  alias ghprl='gh pr list'
+  alias ghrc='gh repo clone'
+fi
+
+if ! command -v python &>/dev/null && command -v python3 &>/dev/null; then
+  alias python='python3'
+fi
+command -v python3 &>/dev/null && alias py='python3'
+
+va() {
+  local d
+  for d in .venv venv myenv; do
+    if [[ -f "$d/bin/activate" ]]; then
+      source "$d/bin/activate"
+      return 0
+    fi
+  done
+  echo "Nem található aktiválható venv (.venv, venv, myenv)." >&2
+  return 1
+}
 
 alias -s py='python3'
 alias -s lua='lua'
