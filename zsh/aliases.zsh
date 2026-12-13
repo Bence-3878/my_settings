@@ -1,4 +1,5 @@
 # Szerkesztők
+unalias m nano nano2 2>/dev/null
 alias m='$EDITOR'
 alias nano='$EDITOR'
 alias nano2='/bin/nano'
@@ -32,10 +33,12 @@ alias reload='source ~/.zshrc'
 #}
 
 # Ubuntu/Debian alatt batcat -> bat
-if command -v batcat &>/dev/null && ! command -v bat &>/dev/null; then
+unalias bat cat 2>/dev/null
+
+if (( $+commands[batcat] )); then
   alias bat='batcat'
   alias cat='batcat --paging=never'
-elif command -v bat &>/dev/null; then
+elif (( $+commands[bat] )); then
   alias cat='bat --paging=never'
 fi
 
@@ -112,6 +115,8 @@ if ! command -v python &>/dev/null && command -v python3 &>/dev/null; then
 fi
 command -v python3 &>/dev/null && alias py='python3'
 
+command -v mariadb &>/dev/null && alias mdb='mariadb -u root -p'
+
 va() {
   local d
   for d in .venv venv myenv; do
@@ -135,3 +140,5 @@ mkcd() {
   [[ -n "${1:-}" ]] || return 1
   mkdir -p -- "$1" && cd -- "$1" || return 1
 }
+alias tolts100='sudo tlp fullcharge'
+alias tolts80='sudo tlp setcharge'
