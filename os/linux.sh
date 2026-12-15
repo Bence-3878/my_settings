@@ -33,6 +33,27 @@ if [[ "$PROFILE" != "server" && "$PROFILE" != "desktop" ]]; then
 fi
 echo "==> Kiválasztott profil: $PROFILE"
 
+detect_display_protocol() {
+  local session="${XDG_SESSION_TYPE:-}"
+  session="${session,,}"
+  if [[ "$session" == "wayland" || "$session" == "x11" ]]; then
+    echo "$session"
+    return 0
+  fi
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    echo "wayland"
+  elif [[ -n "${DISPLAY:-}" ]]; then
+    echo "x11"
+  else
+    echo "unknown"
+  fi
+}
+
+DISPLAY_PROTOCOL="$(detect_display_protocol)"
+if [[ "$PROFILE" == "desktop" ]]; then
+  echo "==> Megjelenítő protokoll: $DISPLAY_PROTOCOL"
+fi
+
 # --- 2. CSOMAGLISTÁK ---
 # Mindkettőre megy (RPi szerver + laptop)
 BASE_PKGS=(
@@ -57,7 +78,12 @@ DESKTOP_PKGS=(
 
 # Csak asztali + X11
 X11_PKGS=(
-  numlockx guake
+  numlockx guake xclip
+)
+
+# Csak asztali + Wayland
+WAYLAND_PKGS=(
+  wl-clipboard
 )
 
 # Csak asztali (Flatpak)
@@ -123,26 +149,34 @@ install_espanso() {
   command -v espanso &>/dev/null && return
   echo "==> Espanso telepítése..."
 
-  local session="${XDG_SESSION_TYPE:-x11}"
+  local session="$DISPLAY_PROTOCOL"
   local tmp_deb="/tmp/espanso.deb"
 
   if [[ "$PM" == "apt" ]]; then
     if [[ "$session" == "wayland" ]]; then
       curl -fSL "https://github.com/espanso/espanso/releases/latest/download/espanso-debian-wayland-amd64.deb" -o "$tmp_deb"
-    else
+    elif [[ "$session" == "x11" ]]; then
       curl -fSL "https://github.com/espanso/espanso/releases/latest/download/espanso-debian-x11-amd64.deb" -o "$tmp_deb"
+    else
+      echo "Figyelem: Nem sikerült megállapítani a megjelenítő protokollt (X11/Wayland), Espanso kihagyva." >&2
+      return
     fi
     sudo apt install -y "$tmp_deb"
     rm -f "$tmp_deb"
   elif [[ "$PM" == "pacman" ]] && command -v yay &>/dev/null; then
-    yay -S --noconfirm "espanso-${session}"
+    if [[ "$session" == "wayland" || "$session" == "x11" ]]; then
+      yay -S --noconfirm "espanso-${session}"
+    else
+      echo "Figyelem: Nem sikerült megállapítani a megjelenítő protokollt (X11/Wayland), Espanso kihagyva." >&2
+      return
+    fi
   elif [[ "$session" == "x11" ]]; then
     # Disztrófüggetlen X11 fallback (AppImage)
     mkdir -p "$HOME/bin"
     curl -fSL "https://github.com/espanso/espanso/releases/latest/download/Espanso-X11.AppImage" -o "$HOME/bin/espanso"
     chmod +x "$HOME/bin/espanso"
   else
-    echo "Figyelem: Espanso Wayland alatt ezen a disztrón manuális telepítést igényel." >&2
+    echo "Figyelem: Espanso ($session) ezen a disztrón manuális telepítést igényel." >&2
     return
   fi
 
@@ -257,12 +291,23 @@ else
     install_pkg "$pkg"
   done
 
-  if [[ "${XDG_SESSION_TYPE:-}" == "x11" ]]; then
-    echo "==> X11 detektálva..."
-    for pkg in "${X11_PKGS[@]}"; do
-      install_pkg "$pkg"
-    done
-  fi
+  case "$DISPLAY_PROTOCOL" in
+    wayland)
+      echo "==> Wayland detektálva, Wayland-specifikus csomagok telepítése..."
+      for pkg in "${WAYLAND_PKGS[@]}"; do
+        install_pkg "$pkg"
+      done
+      ;;
+    x11)
+      echo "==> X11 detektálva, X11-specifikus csomagok telepítése..."
+      for pkg in "${X11_PKGS[@]}"; do
+        install_pkg "$pkg"
+      done
+      ;;
+    *)
+      echo "==> Megjelenítő protokoll nem azonosítható, X11/Wayland-specifikus csomagok kihagyva."
+      ;;
+  esac
 
   if command -v flatpak &>/dev/null; then
     flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

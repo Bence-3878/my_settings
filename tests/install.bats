@@ -15,7 +15,7 @@ create_temp_repo() {
     cp "$REPO_ROOT/os/"*.sh "$dest/os/"
     cp "$REPO_ROOT/scripts/"*.sh "$dest/scripts/"
     cp "$REPO_ROOT/config/fastfetch.jsonc" "$REPO_ROOT/config/neofetch.conf" "$REPO_ROOT/config/tmux.conf" "$REPO_ROOT/config/terminator.conf" "$REPO_ROOT/config/ddterm.dconf" "$dest/config/"
-    cp "$REPO_ROOT/zsh/zshrc" "$REPO_ROOT/zsh/aliases.zsh" "$dest/zsh/"
+    cp "$REPO_ROOT/zsh/zshrc" "$REPO_ROOT/zsh/aliases.zsh" "$REPO_ROOT/zsh/aliases.wayland.zsh" "$REPO_ROOT/zsh/aliases.x11.zsh" "$dest/zsh/"
     cp "$REPO_ROOT/zsh/themes/my.zsh-theme" "$dest/zsh/themes/"
     cp "$REPO_ROOT/src/error_teszt.c" "$dest/src/"
     cp "$REPO_ROOT/bin/unzip.sh" "$dest/bin/"
@@ -307,13 +307,17 @@ EOF
     done
     chmod +x "$BATS_TEST_TMPDIR/bin/"*
 
-    XDG_SESSION_TYPE="x11" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
+    XDG_SESSION_TYPE="x11" WAYLAND_DISPLAY="" DISPLAY=":0" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
         run "$tmp_repo/os/linux.sh" --desktop < /dev/null
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"Kiválasztott profil: desktop"* ]]
+    [[ "$output" == *"Megjelenítő protokoll: x11"* ]]
     grep -q "apt install -y terminator" "$log_file"
     grep -q "apt install -y numlockx" "$log_file"
+    grep -q "apt install -y guake" "$log_file"
+    grep -q "apt install -y xclip" "$log_file"
+    ! grep -q "apt install -y wl-clipboard" "$log_file"
     grep -q "flatpak install -y flathub org.gimp.GIMP org.remmina.Remmina" "$log_file"
     grep -q "espanso-debian-x11-amd64.deb" "$log_file"
     grep -q "espanso service register" "$log_file"
@@ -325,6 +329,69 @@ EOF
     grep -q "fc-cache -f $HOME/.local/share/fonts/JetBrainsMono" "$log_file"
     [ -L "$HOME/.config/terminator/config" ]
     grep -q 'export MY_SETTINGS_PROFILE="desktop"' "$HOME/.my_settings_env"
+}
+
+@test "os/linux.sh --desktop Wayland-del csak Wayland csomagokat telepít, X11 csomagokat nem" {
+    local tmp_repo
+    tmp_repo="$(create_temp_repo)"
+    local log_file="$BATS_TEST_TMPDIR/wayland_desktop.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname jq chmod; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/sudo"
+#!/usr/bin/env bash
+exec env "\$@"
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/apt"
+#!/usr/bin/env bash
+echo "apt \$*" >> "$log_file"
+if [[ "\$*" == *"espanso.deb"* ]]; then
+  printf '#!/usr/bin/env bash\necho "espanso %s" >> "%s"\n' '\$*' "$log_file" > "$BATS_TEST_TMPDIR/bin/espanso"
+  chmod +x "$BATS_TEST_TMPDIR/bin/espanso"
+fi
+exit 0
+EOF
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/curl"
+#!/usr/bin/env bash
+echo "curl \$*" >> "$log_file"
+out=""
+prev=""
+for arg in "\$@"; do
+  if [[ "\$prev" == "-o" ]]; then
+    out="\$arg"
+  fi
+  prev="\$arg"
+done
+if [[ -n "\$out" ]]; then
+  printf 'dummy' > "\$out"
+elif [[ "\$*" == *"api.github.com/repos/jesseduffield/lazygit"* ]]; then
+  echo '{"tag_name":"v0.44.1"}'
+fi
+EOF
+    for extra in flatpak tar fc-cache chsh tldr; do
+        printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/$extra"
+    done
+    mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+    for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
+        mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
+    done
+    chmod +x "$BATS_TEST_TMPDIR/bin/"*
+
+    # XWayland esetet is szimulálunk: XDG_SESSION_TYPE üres, WAYLAND_DISPLAY és DISPLAY is beállítva
+    XDG_SESSION_TYPE="" WAYLAND_DISPLAY="wayland-0" DISPLAY=":0" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
+        run "$tmp_repo/os/linux.sh" --desktop < /dev/null
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Megjelenítő protokoll: wayland"* ]]
+    grep -q "apt install -y wl-clipboard" "$log_file"
+    grep -q "espanso-debian-wayland-amd64.deb" "$log_file"
+    ! grep -q "apt install -y numlockx" "$log_file"
+    ! grep -q "apt install -y guake" "$log_file"
+    ! grep -q "apt install -y xclip" "$log_file"
+    ! grep -q "espanso-debian-x11-amd64.deb" "$log_file"
 }
 
 @test "os/wsl.sh --wsl telepíti a csomagokat, lazygit-et, zsh-t, konfigokat és binárisokat" {
