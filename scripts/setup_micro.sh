@@ -38,6 +38,25 @@ EOF
 
 ln -sf "$REPO_MICRO_DIR/settings.json" "$MICRO_CONFIG_DIR/settings.json"
 
+cat << 'EOF' > "$REPO_MICRO_DIR/bindings.json"
+{
+    "Alt-/": "lua:comment.comment",
+    "Ctrl-k": "lua:comment.comment",
+    "Ctrl-b": "command:tree",
+    "Ctrl-p": "command:fzf",
+    "Ctrl-j": "command:jump",
+    "Ctrl-Shift-Up": "MoveLinesUp",
+    "Ctrl-Shift-Down": "MoveLinesDown",
+    "Ctrl-d": "DuplicateLine",
+    "Alt-Left": "PreviousSplit",
+    "Alt-Right": "NextSplit",
+    "Alt-Shift-Insert": "lua:colselect.toggleColSelect",
+    "F4": "lua:colselect.toggleColSelect"
+}
+EOF
+
+ln -sf "$REPO_MICRO_DIR/bindings.json" "$MICRO_CONFIG_DIR/bindings.json"
+
 # 3. Pluginok telepítése
 PLUGINS=(
   filemanager

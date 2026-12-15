@@ -1,0 +1,14 @@
+{
+    "Alt-/": "lua:comment.comment",
+    "Ctrl-k": "lua:comment.comment",
+    "Ctrl-b": "command:tree",
+    "Ctrl-p": "command:fzf",
+    "Ctrl-j": "command:jump",
+    "Ctrl-Shift-Up": "MoveLinesUp",
+    "Ctrl-Shift-Down": "MoveLinesDown",
+    "Ctrl-d": "DuplicateLine",
+    "Alt-Left": "PreviousSplit",
+    "Alt-Right": "NextSplit",
+    "Alt-Shift-Insert": "lua:colselect.toggleColSelect",
+    "F4": "lua:colselect.toggleColSelect"
+}
