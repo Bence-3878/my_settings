@@ -30,6 +30,16 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bence-3878/my_settings/m
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bence-3878/my_settings/master/bootstrap.sh)" -- --desktop
 ```
 
+**Asztali gép / laptop (opcionális nagy extra csomagokkal: `pandoc`, LaTeX, `pdfpc`, `czkawka-cli`):**
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bence-3878/my_settings/master/bootstrap.sh)" -- --desktop --extras
+```
+
+**Csak a ritkán használt nagy extra csomagok utólagos telepítése:**
+```bash
+bash ./install.sh --extras-only
+```
+
 **Szerver / Raspberry Pi:**
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bence-3878/my_settings/master/bootstrap.sh)" -- --server
@@ -49,7 +59,8 @@ Ha nem adsz meg kapcsolót, az `os/linux.sh` automatikusan javasol egy profilt (
 | Automatikus `tmux` indítás SSH/terminál belépéskor | ✅ | ❌ |
 | Asztali & fejlesztői csomagok (`gcc`, `clang`, `gdb`, `terminator`, `wine`, `git-cola`, `mplayer`, stb.) | ❌ | ✅ |
 | X11-specifikus eszközök (`numlockx`, `guake`, `xclip`) | ❌ | Csak X11 alatt |
-| Wayland-specifikus eszközök (`wl-clipboard`) | ❌ | Csak Wayland alatt |
+| Wayland-specifikus eszközök (`wl-clipboard`, `waypipe`) | ❌ | Csak Wayland alatt |
+| Nagy extra csomagok (`pandoc`, LaTeX, `pdfpc`, `czkawka-cli`) | `--extras` | `--extras` / `--extras-only` |
 | Flatpak GUI appok (GIMP, Remmina) | ❌ | ✅ |
 | Espanso (X11/Wayland detektálással) & UltraEdit (`uex`) | ❌ | ✅ |
 | Terminator & `ddterm` terminálkonfigok | ❌ | ✅ |
