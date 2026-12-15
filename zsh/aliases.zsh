@@ -142,3 +142,33 @@ mkcd() {
 }
 alias tolts100='sudo tlp fullcharge'
 alias tolts80='sudo tlp setcharge'
+
+
+# Megjelenítő protokoll szerinti aliasok (Wayland / X11)
+unalias clip 2>/dev/null
+_aliases_dir="${${(%):-%x}:A:h}"
+_display_proto="${(L)XDG_SESSION_TYPE:-}"
+if [[ "$_display_proto" != "wayland" && "$_display_proto" != "x11" ]]; then
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    _display_proto="wayland"
+  elif [[ -n "${DISPLAY:-}" ]]; then
+    _display_proto="x11"
+  fi
+fi
+
+case "$_display_proto" in
+  wayland)
+    [[ -f "$_aliases_dir/aliases.wayland.zsh" ]] && source "$_aliases_dir/aliases.wayland.zsh"
+    ;;
+  x11)
+    [[ -f "$_aliases_dir/aliases.x11.zsh" ]] && source "$_aliases_dir/aliases.x11.zsh"
+    ;;
+  #*)
+  #  if (( $+commands[pbcopy] )); then
+  #    alias clip='pbcopy'
+  #  elif (( $+commands[clip.exe] )); then
+  #    alias clip='clip.exe'
+  #  fi
+  #  ;;
+esac
+unset _aliases_dir _display_proto

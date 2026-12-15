@@ -8,6 +8,8 @@ setup() {
     local files=(
         "$REPO_ROOT/zsh/zshrc"
         "$REPO_ROOT/zsh/aliases.zsh"
+        "$REPO_ROOT/zsh/aliases.wayland.zsh"
+        "$REPO_ROOT/zsh/aliases.x11.zsh"
         "$REPO_ROOT/zsh/aliases.local.zsh.example"
         "$REPO_ROOT/zsh/themes/my.zsh-theme"
         "$REPO_ROOT/zsh/themes/p10k.zsh-theme"
@@ -76,6 +78,40 @@ setup() {
     [[ "$output" == *"bat=batcat"* ]]
     [[ "$output" == *"cat='batcat --paging=never'"* ]]
     [[ "$output" == *"fd=fdfind"* ]]
+}
+
+@test "aliases.zsh clip alias a megjelenítő protokoll (wayland/x11) szerint választ eszközt" {
+    local clean_bin="$BATS_TEST_TMPDIR/clip_bin"
+    local zsh_bin
+    zsh_bin="$(command -v zsh)"
+    mkdir -p "$clean_bin"
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/wl-copy"
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/xclip"
+    chmod +x "$clean_bin/wl-copy" "$clean_bin/xclip"
+
+    XDG_SESSION_TYPE="wayland" WAYLAND_DISPLAY="" DISPLAY=":0" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip=wl-copy"* ]]
+
+    XDG_SESSION_TYPE="x11" WAYLAND_DISPLAY="" DISPLAY=":0" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip='xclip -selection clipboard'"* ]]
+
+    XDG_SESSION_TYPE="" WAYLAND_DISPLAY="wayland-0" DISPLAY=":0" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip=wl-copy"* ]]
+
+    XDG_SESSION_TYPE="tty" WAYLAND_DISPLAY="" DISPLAY="localhost:10.0" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip='xclip -selection clipboard'"* ]]
+
+    XDG_SESSION_TYPE="tty" WAYLAND_DISPLAY="" DISPLAY="" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
+    [ "$status" -ne 0 ]
 }
 
 @test "aliases.zsh zhelp kilistázza az aktív pluginokat és leírásukat" {
