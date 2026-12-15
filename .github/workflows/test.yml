@@ -33,9 +33,14 @@ jobs:
       matrix:
         distro:
           - ubuntu:24.04
+          - ubuntu:26.04
           - debian:bookworm
+          - debian:trixie
           - fedora:latest
+          - rockylinux:9
           - archlinux:latest
+          - opensuse/tumbleweed
+          - opensuse/leap
     steps:
       - name: Repó letöltése
         uses: actions/checkout@v4
@@ -44,3 +49,44 @@ jobs:
         env:
           DOCKER_DISTRO: ${{ matrix.distro }}
         run: ./tests/docker_test.sh
+
+  freebsd-test:
+    name: FreeBSD VM teszt
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repó letöltése
+        uses: actions/checkout@v4
+
+      - name: FreeBSD tesztek futtatása
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg install -y bash zsh git bats-core
+          run: |
+            set -e
+            uname -a
+            freebsd-version
+
+            # 1. OS-felismerés és install.sh futtatás FreeBSD-n
+            output="$(./install.sh)"
+            echo "$output"
+            echo "$output" | grep -q "FreeBSD"
+
+            # 2. Zsh konfiguráció és Bats tesztek FreeBSD-n
+            bats tests/zsh.bats
+
+            # 3. Saját C bináris fordítása és futtatása FreeBSD-n (cc/clang)
+            HOME="$(mktemp -d)"
+            export HOME
+            bash ./scripts/build_bin.sh
+            [ -x "$HOME/bin/error_teszt" ]
+            rc=0
+            "$HOME/bin/error_teszt" "42" || rc=$?
+            [ "$rc" -eq 42 ]
+
+            # 4. Konfig symlinkek létrehozása FreeBSD-n
+            bash ./scripts/link_configs.sh server
+            [ -L "$HOME/.zshrc" ]
+            grep -q 'export MY_SETTINGS_PROFILE="server"' "$HOME/.my_settings_env"

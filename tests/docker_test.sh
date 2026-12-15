@@ -7,9 +7,14 @@ if [[ -n "${DOCKER_DISTRO:-}" ]]; then
 else
     DISTROS=(
         "ubuntu:24.04"
+        "ubuntu:26.04"
         "debian:bookworm"
+        "debian:trixie"
         "fedora:latest"
+        "rockylinux:9"
         "archlinux:latest"
+        "opensuse/tumbleweed"
+        "opensuse/leap"
     )
 fi
 
@@ -27,6 +32,7 @@ for distro in "${DISTROS[@]}"; do
             set -e
             # Alap Docker konténerekben nincs sudo, de rootként futunk
             if ! command -v sudo >/dev/null 2>&1; then
+                mkdir -p /usr/local/bin
                 printf "#!/bin/sh\nexec \"\$@\"\n" > /usr/local/bin/sudo
                 chmod +x /usr/local/bin/sudo
             fi
