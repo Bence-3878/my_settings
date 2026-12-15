@@ -48,7 +48,8 @@ Ha nem adsz meg kapcsolót, az `os/linux.sh` automatikusan javasol egy profilt (
 | Tűzfal (`ufw` / `gufw`) | `ufw` | `gufw` |
 | Automatikus `tmux` indítás SSH/terminál belépéskor | ✅ | ❌ |
 | Asztali & fejlesztői csomagok (`gcc`, `clang`, `gdb`, `terminator`, `wine`, `git-cola`, `mplayer`, stb.) | ❌ | ✅ |
-| X11-specifikus eszközök (`numlockx`, `guake`) | ❌ | Csak X11 alatt |
+| X11-specifikus eszközök (`numlockx`, `guake`, `xclip`) | ❌ | Csak X11 alatt |
+| Wayland-specifikus eszközök (`wl-clipboard`) | ❌ | Csak Wayland alatt |
 | Flatpak GUI appok (GIMP, Remmina) | ❌ | ✅ |
 | Espanso (X11/Wayland detektálással) & UltraEdit (`uex`) | ❌ | ✅ |
 | Terminator & `ddterm` terminálkonfigok | ❌ | ✅ |
@@ -167,6 +168,8 @@ my_settings/
 ├── tests/                        # Bats unit tesztek és Docker alapú integrációs teszt
 └── zsh/
     ├── aliases.zsh               # Közös aliasok és shell függvények
+    ├── aliases.wayland.zsh       # Wayland-specifikus aliasok (automatikusan betöltve)
+    ├── aliases.x11.zsh           # X11-specifikus aliasok (automatikusan betöltve)
     ├── aliases.local.zsh.example # Minta gépfüggő (gitignored) helyi aliasokhoz
     ├── zshrc                     # Fő Zsh konfiguráció (symlinkelve: ~/.zshrc)
     └── themes/
