@@ -387,11 +387,68 @@ EOF
     [ "$status" -eq 0 ]
     [[ "$output" == *"Megjelenítő protokoll: wayland"* ]]
     grep -q "apt install -y wl-clipboard" "$log_file"
+    grep -q "apt install -y waypipe" "$log_file"
+    grep -q "apt install -y expect" "$log_file"
+    grep -q "apt install -y tlp" "$log_file"
     grep -q "espanso-debian-wayland-amd64.deb" "$log_file"
     ! grep -q "apt install -y numlockx" "$log_file"
     ! grep -q "apt install -y guake" "$log_file"
     ! grep -q "apt install -y xclip" "$log_file"
+    ! grep -q "apt install -y pandoc" "$log_file"
+    ! grep -q "apt install -y texlive-latex-extra" "$log_file"
     ! grep -q "espanso-debian-x11-amd64.deb" "$log_file"
+}
+
+@test "os/linux.sh --help kiírja a súgót, --extras és --extras-only telepíti a nagy csomagokat" {
+    run "$REPO_ROOT/os/linux.sh" --help
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"--extras"* ]]
+    [[ "$output" == *"--extras-only"* ]]
+
+    local tmp_repo
+    tmp_repo="$(create_temp_repo)"
+    local log_file="$BATS_TEST_TMPDIR/extras.log"
+    local clean_bin="$BATS_TEST_TMPDIR/clean_bin"
+    mkdir -p "$clean_bin"
+    for cmd in bash sh env dirname basename cd pwd ls mkdir rm mv ln cp cat grep echo id uname chmod; do
+        ln -sf "$(command -v "$cmd")" "$clean_bin/$cmd"
+    done
+
+    printf '#!/usr/bin/env bash\nexec env "$@"\n' > "$BATS_TEST_TMPDIR/bin/sudo"
+    cat << EOF > "$BATS_TEST_TMPDIR/bin/apt"
+#!/usr/bin/env bash
+echo "apt \$*" >> "$log_file"
+exit 0
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/bin/"*
+
+    # --extras-only: csak a nagy extra csomagokat telepíti, az alap csomagokat és a zsh/config lépéseket kihagyja
+    PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" run "$tmp_repo/os/linux.sh" --extras-only
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Kész (extra csomagok)!"* ]]
+    grep -q "apt install -y pandoc" "$log_file"
+    grep -q "apt install -y texlive-latex-extra" "$log_file"
+    grep -q "apt install -y czkawka-cli" "$log_file"
+    ! grep -q "apt install -y terminator" "$log_file"
+    ! grep -q "apt install -y zsh" "$log_file"
+
+    # --server --extras: a server csomagok mellé telepíti az extra csomagokat is
+    : > "$log_file"
+    printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/chsh"
+    chmod +x "$BATS_TEST_TMPDIR/bin/chsh"
+    mkdir -p "$HOME/.oh-my-zsh/custom/themes/powerlevel10k"
+    for p in zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-z you-should-use fzf-tab zsh-completions zsh-autopair; do
+        mkdir -p "$HOME/.oh-my-zsh/custom/plugins/$p"
+    done
+
+    DISPLAY="" WAYLAND_DISPLAY="" PATH="$BATS_TEST_TMPDIR/bin:$clean_bin" \
+        run "$tmp_repo/os/linux.sh" --server --extras < /dev/null
+
+    [ "$status" -eq 0 ]
+    grep -q "apt install -y ufw" "$log_file"
+    grep -q "apt install -y pandoc" "$log_file"
+    grep -q "apt install -y texlive-latex-extra" "$log_file"
 }
 
 @test "os/wsl.sh --wsl telepíti a csomagokat, lazygit-et, zsh-t, konfigokat és binárisokat" {

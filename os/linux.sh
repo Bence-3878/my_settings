@@ -3,12 +3,38 @@ set -u
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# --- 1. PROFIL KIVÁLASZTÁSA (--server | --desktop | auto) ---
+usage() {
+  cat << EOF
+Használat: $0 [--server | --desktop] [--extras | --extras-only]
+  -s, --server       Szerver profil (CLI csomagok, ufw)
+  -d, --desktop      Asztali profil (CLI + asztali + Wayland/X11 csomagok)
+  -e, --extras       Nagyobb, ritkán használt csomagok telepítése is (pandoc, LaTeX, pdfpc, czkawka-cli)
+      --extras-only  Csak az extra csomagok telepítése (a többi lépés kihagyásával)
+  -h, --help         Súgó megjelenítése
+EOF
+}
+
+# --- 1. PROFIL ÉS KAPCSOLÓK KIVÁLASZTÁSA (--server | --desktop | --extras | auto) ---
 PROFILE=""
-case "${1:-}" in
-  --server|-s)  PROFILE="server" ;;
-  --desktop|-d) PROFILE="desktop" ;;
-  "")
+INSTALL_EXTRAS=0
+EXTRAS_ONLY=0
+while (( $# > 0 )); do
+  case "$1" in
+    --server|-s)   PROFILE="server" ;;
+    --desktop|-d)  PROFILE="desktop" ;;
+    --extras|-e)   INSTALL_EXTRAS=1 ;;
+    --extras-only) INSTALL_EXTRAS=1; EXTRAS_ONLY=1 ;;
+    --help|-h)     usage; exit 0 ;;
+    *)
+      usage >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+if (( ! EXTRAS_ONLY )); then
+  if [[ -z "$PROFILE" ]]; then
     if [[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] || grep -qi "raspberry pi" /proc/device-tree/model 2>/dev/null; then
       DEFAULT_PROFILE="server"
     else
@@ -20,18 +46,16 @@ case "${1:-}" in
     else
       PROFILE="$DEFAULT_PROFILE"
     fi
-    ;;
-  *)
-    echo "Használat: $0 [--server | --desktop]" >&2
-    exit 1
-    ;;
-esac
+  fi
 
-if [[ "$PROFILE" != "server" && "$PROFILE" != "desktop" ]]; then
-  echo "Hiba: Érvénytelen profil ($PROFILE). Használd: server vagy desktop." >&2
-  exit 1
+  if [[ "$PROFILE" != "server" && "$PROFILE" != "desktop" ]]; then
+    echo "Hiba: Érvénytelen profil ($PROFILE). Használd: server vagy desktop." >&2
+    exit 1
+  fi
+  echo "==> Kiválasztott profil: $PROFILE"
+else
+  echo "==> Mód: csak extra csomagok telepítése (--extras-only)"
 fi
-echo "==> Kiválasztott profil: $PROFILE"
 
 detect_display_protocol() {
   local session="${XDG_SESSION_TYPE:-}"
@@ -61,6 +85,7 @@ BASE_PKGS=(
   micro unzip zip inxi speedtest-cli hexedit
   eza fastfetch tealdeer sl gcc clang make valgrind
   ripgrep ncdu duf jq trash-cli rsync nmap
+  expect bats cifs-utils btrfs-progs sysstat zoxide cmatrix
 )
 
 # Csak szerverre (pl. RPi)
@@ -74,6 +99,7 @@ DESKTOP_PKGS=(
   terminator wine git-cola gufw mplayer vlc flatpak
   flameshot copyq meld syncthing fontconfig
   feh fdupes beef f3 nodejs
+  tlp powertop geeqie solaar
 )
 
 # Csak asztali + X11
@@ -83,7 +109,7 @@ X11_PKGS=(
 
 # Csak asztali + Wayland
 WAYLAND_PKGS=(
-  wl-clipboard
+  wl-clipboard waypipe
 )
 
 # Csak asztali (Flatpak)
@@ -109,26 +135,39 @@ PM="$(detect_pm)"
 
 DISTRO_BASE=()
 DISTRO_DESKTOP=()
+DISTRO_EXTRA=()
 case "$PM" in
   apt)
-    DISTRO_BASE=(g++ openssh-server fd-find mtr-tiny iproute2 netcat-openbsd 7zip python-is-python3 python3-pip python3-venv pipx)
-    DISTRO_DESKTOP=(w3m-img fonts-powerline default-jre xz-utils lm-sensors unrar npm docker.io ddterm)
-    sudo apt update && sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
+    DISTRO_BASE=(g++ openssh-server fd-find mtr-tiny iproute2 netcat-openbsd 7zip python-is-python3 python3-pip python3-venv pipx shellcheck smbclient libimage-exiftool-perl)
+    DISTRO_DESKTOP=(w3m-img fonts-powerline default-jre xz-utils lm-sensors unrar npm docker.io ddterm gnome-shell-extension-manager ubuntu-restricted-addons systemd-zram-generator logiops hollywood)
+    DISTRO_EXTRA=(pandoc latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-lang-european pdf-presenter-console czkawka-cli)
+    if (( EXTRAS_ONLY )); then
+      sudo apt update
+    else
+      sudo apt update && sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
+    fi
     ;;
   dnf)
-    DISTRO_BASE=(gcc-c++ openssh-server fd-find mtr iproute nmap-ncat p7zip python3-pip pipx)
-    DISTRO_DESKTOP=(powerline-fonts java-latest-openjdk xz lm_sensors npm docker)
-    sudo dnf upgrade -y
+    DISTRO_BASE=(gcc-c++ openssh-server fd-find mtr iproute nmap-ncat p7zip python3-pip pipx ShellCheck samba-client perl-Image-ExifTool)
+    DISTRO_DESKTOP=(powerline-fonts java-latest-openjdk xz lm_sensors npm docker zram-generator logiops)
+    DISTRO_EXTRA=(pandoc latexmk texlive-scheme-medium texlive-collection-langeuropean pdfpc)
+    (( EXTRAS_ONLY )) || sudo dnf upgrade -y
     ;;
   pacman)
-    DISTRO_BASE=(openssh fd mtr lazygit iproute2 openbsd-netcat 7zip python-pip python-pipx)
-    DISTRO_DESKTOP=(powerline-fonts jre-openjdk xz lm_sensors unrar npm docker)
-    sudo pacman -Syu --noconfirm
+    DISTRO_BASE=(openssh fd mtr lazygit iproute2 openbsd-netcat 7zip python-pip python-pipx shellcheck smbclient perl-image-exiftool)
+    DISTRO_DESKTOP=(powerline-fonts jre-openjdk xz lm_sensors unrar npm docker zram-generator)
+    DISTRO_EXTRA=(pandoc-cli texlive-latexrecommended texlive-latexextra texlive-fontsrecommended texlive-langeuropean pdfpc)
+    (( EXTRAS_ONLY )) || sudo pacman -Syu --noconfirm
     ;;
   zypper)
-    DISTRO_BASE=(gcc-c++ openssh fd mtr lazygit iproute2 netcat-openbsd 7zip python3-pip python3-pipx)
-    DISTRO_DESKTOP=(powerline-fonts java-21-openjdk xz sensors unrar npm docker)
-    sudo zypper refresh && sudo zypper update -y
+    DISTRO_BASE=(gcc-c++ openssh fd mtr lazygit iproute2 netcat-openbsd 7zip python3-pip python3-pipx ShellCheck samba-client exiftool)
+    DISTRO_DESKTOP=(powerline-fonts java-21-openjdk xz sensors unrar npm docker systemd-zram-generator logiops)
+    DISTRO_EXTRA=(pandoc texlive-latexmk texlive-collection-latexrecommended texlive-collection-latexextra texlive-collection-fontsrecommended texlive-collection-langeuropean pdfpc)
+    if (( EXTRAS_ONLY )); then
+      sudo zypper refresh
+    else
+      sudo zypper refresh && sudo zypper update -y
+    fi
     ;;
 esac
 
@@ -276,6 +315,20 @@ install_asus_numberpad() {
   fi
 }
 
+if (( EXTRAS_ONLY )); then
+  echo "==> Extra csomagok telepítése..."
+  for pkg in "${DISTRO_EXTRA[@]}"; do
+    install_pkg "$pkg"
+  done
+
+  echo "========================================"
+  echo "Kész (extra csomagok)!"
+  if (( ${#FAILED_PKGS[@]} > 0 )); then
+    echo "Nem települt: ${FAILED_PKGS[*]}"
+  fi
+  exit 0
+fi
+
 # Alap csomagok (mindig)
 for pkg in "${BASE_PKGS[@]}" "${DISTRO_BASE[@]}"; do
   install_pkg "$pkg"
@@ -322,6 +375,14 @@ else
   if command -v pipx &>/dev/null && ! command -v gallery-dl &>/dev/null; then
     pipx install gallery-dl || echo "Figyelmeztetés: gallery-dl telepítése sikertelen." >&2
   fi
+fi
+
+# Opcionális nagy csomagok (--extras)
+if (( INSTALL_EXTRAS )); then
+  echo "==> Extra csomagok telepítése (--extras)..."
+  for pkg in "${DISTRO_EXTRA[@]}"; do
+    install_pkg "$pkg"
+  done
 fi
 
 # --- 5. ZSH ÉS KONFIGOK ---
