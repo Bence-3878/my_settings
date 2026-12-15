@@ -5,10 +5,10 @@ alias nano='$EDITOR'
 alias nano2='/bin/nano'
 
 # Alkalmazások
-if ! command -v clion &>/dev/null && [[ -x "$HOME/JetBrains/CLion/bin/clion.sh" ]]; then
+if (( ! $+commands[clion] )) && [[ -x "$HOME/JetBrains/CLion/bin/clion.sh" ]]; then
   alias clion='nohup ~/JetBrains/CLion/bin/clion.sh >/dev/null 2>&1 &'
 fi
-if ! command -v pycharm &>/dev/null && [[ -x "$HOME/JetBrains/pycharm/bin/pycharm.sh" ]]; then
+if (( ! $+commands[pycharm] )) && [[ -x "$HOME/JetBrains/pycharm/bin/pycharm.sh" ]]; then
   alias pycharm='nohup ~/JetBrains/pycharm/bin/pycharm.sh >/dev/null 2>&1 &'
 fi
 alias beep="mplayer \"$MY_SETTINGS_DIR/assets/done.mp3\" >/dev/null 2>&1"
@@ -73,49 +73,49 @@ zhelp() {
 }
 
 # eza (ls helyett)
-if command -v eza &>/dev/null; then
+if (( $+commands[eza] )); then
   alias ls='eza --icons=auto --group-directories-first'
   alias ll='eza -la --icons=auto --group-directories-first --git'
   alias lt='eza --tree --level=3 --icons=auto'
 fi
 
 # fd (Debian/Ubuntu alatt fdfind néven fut)
-if command -v fdfind &>/dev/null && ! command -v fd &>/dev/null; then
+if (( $+commands[fdfind] && ! $+commands[fd] )); then
   alias fd='fdfind'
 fi
 
-if command -v fastfetch &>/dev/null; then
+if (( $+commands[fastfetch] )); then
   alias ff='fastfetch'
-elif command -v neofetch &>/dev/null; then
+elif (( $+commands[neofetch] )); then
   alias ff='neofetch'
 fi
 
 # Egyéb gyorsparancsok
-command -v lazygit &>/dev/null && alias lg='lazygit'
-command -v trash-put &>/dev/null && alias del='trash-put'
+(( $+commands[lazygit] )) && alias lg='lazygit'
+(( $+commands[trash-put] )) && alias del='trash-put'
 alias df='df -h'
-command -v hexdump &>/dev/null && alias hd='hexdump -C'
-command -v ip &>/dev/null && alias ipa='ip -c a'
-command -v ping &>/dev/null && alias p8='ping -c 5 8.8.8.8'
-command -v journalctl &>/dev/null && alias jerr='journalctl -b -p err'
-command -v valgrind &>/dev/null && alias vg='valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes'
-command -v gcc &>/dev/null && alias gccd='gcc -ggdb -O0 -Wall -Wextra'
-command -v unzip.sh &>/dev/null && alias uz='unzip.sh'
-command -v my-settings-update &>/dev/null && alias sysup='my-settings-update'
+(( $+commands[hexdump] )) && alias hd='hexdump -C'
+(( $+commands[ip] )) && alias ipa='ip -c a'
+(( $+commands[ping] )) && alias p8='ping -c 5 8.8.8.8'
+(( $+commands[journalctl] )) && alias jerr='journalctl -b -p err'
+(( $+commands[valgrind] )) && alias vg='valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes'
+(( $+commands[gcc] )) && alias gccd='gcc -ggdb -O0 -Wall -Wextra'
+(( $+commands[unzip.sh] )) && alias uz='unzip.sh'
+(( $+commands[my-settings-update] )) && alias sysup='my-settings-update'
 
-if command -v gh &>/dev/null; then
+if (( $+commands[gh] )); then
   alias ghprc='gh pr create'
   alias ghprs='gh pr status'
   alias ghprl='gh pr list'
   alias ghrc='gh repo clone'
 fi
 
-if ! command -v python &>/dev/null && command -v python3 &>/dev/null; then
+if (( ! $+commands[python] && $+commands[python3] )); then
   alias python='python3'
 fi
-command -v python3 &>/dev/null && alias py='python3'
+(( $+commands[python3] )) && alias py='python3'
 
-command -v mariadb &>/dev/null && alias mdb='mariadb -u root -p'
+(( $+commands[mariadb] )) && alias mdb='mariadb -u root -p'
 
 va() {
   local d

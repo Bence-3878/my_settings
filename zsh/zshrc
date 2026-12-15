@@ -70,7 +70,7 @@ source "$ZSH/oh-my-zsh.sh"
 if [[ "$MY_SETTINGS_PROFILE" == "server" ]] \
    && [[ -z "$TMUX" ]] \
    && [[ -o interactive ]] \
-   && command -v tmux &>/dev/null; then
+   && (( $+commands[tmux] )); then
   exec tmux new-session -A -s main
 fi
 
