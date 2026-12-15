@@ -2,3 +2,4 @@
 /windows/
 *.local
 *.local.zsh
+/scripts/99-nas-mount
