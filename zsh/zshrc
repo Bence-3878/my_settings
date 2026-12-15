@@ -32,7 +32,7 @@ HIST_STAMPS="yyyy-mm-dd"
 
 zstyle ':omz:update' mode auto
 zstyle ':omz:update' frequency 7
-zstyle ':omz:plugins:ssh-agent' identities id_ecdsa
+zstyle ':omz:plugins:ssh-agent' identities pi
 zstyle ':omz:plugins:ssh-agent' lifetime 4h
 zstyle ':omz:plugins:ssh-agent' agent-forwarding on
 zstyle ':omz:plugins:ssh-agent' quiet yes
