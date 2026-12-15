@@ -164,9 +164,9 @@ case "$PM" in
     DISTRO_DESKTOP=(powerline-fonts java-21-openjdk xz sensors unrar npm docker systemd-zram-generator logiops)
     DISTRO_EXTRA=(pandoc texlive-latexmk texlive-collection-latexrecommended texlive-collection-latexextra texlive-collection-fontsrecommended texlive-collection-langeuropean pdfpc)
     if (( EXTRAS_ONLY )); then
-      sudo zypper refresh
+      sudo zypper --gpg-auto-import-keys -n refresh
     else
-      sudo zypper refresh && sudo zypper update -y
+      sudo zypper --gpg-auto-import-keys -n refresh && sudo zypper -n update -y
     fi
     ;;
 esac
@@ -180,7 +180,7 @@ install_pkg() {
     apt)    sudo apt install -y "$pkg" || FAILED_PKGS+=("$pkg") ;;
     dnf)    sudo dnf install -y "$pkg" || FAILED_PKGS+=("$pkg") ;;
     pacman) sudo pacman -S --noconfirm --needed "$pkg" || FAILED_PKGS+=("$pkg") ;;
-    zypper) sudo zypper install -y "$pkg" || FAILED_PKGS+=("$pkg") ;;
+    zypper) sudo zypper -n install -y "$pkg" || FAILED_PKGS+=("$pkg") ;;
   esac
 }
 
