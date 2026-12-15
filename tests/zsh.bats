@@ -112,6 +112,23 @@ setup() {
     XDG_SESSION_TYPE="tty" WAYLAND_DISPLAY="" DISPLAY="" PATH="$clean_bin" \
         run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip"
     [ "$status" -ne 0 ]
+
+    # Wayland + tee (unbuffer nélkül): alias clip='tee >(wl-copy)', függvény nem jön létre
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/tee"
+    chmod +x "$clean_bin/tee"
+    XDG_SESSION_TYPE="wayland" WAYLAND_DISPLAY="" DISPLAY="" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && alias clip && (( ! \$+functions[clip] ))"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip='tee >(wl-copy)'"* ]]
+
+    # Wayland + wl-copy + unbuffer + tee + sed: clip függvény és 'clip ' alias jön létre
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/unbuffer"
+    printf '#!/bin/sh\nexit 0\n' > "$clean_bin/sed"
+    chmod +x "$clean_bin/unbuffer" "$clean_bin/sed"
+    XDG_SESSION_TYPE="wayland" WAYLAND_DISPLAY="" DISPLAY="" PATH="$clean_bin" \
+        run "$zsh_bin" -c "source '$REPO_ROOT/zsh/aliases.zsh' && (( \$+functions[clip] )) && alias clip"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"clip='clip '"* ]]
 }
 
 @test "aliases.zsh zhelp kilistázza az aktív pluginokat és leírásukat" {

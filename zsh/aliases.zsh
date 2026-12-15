@@ -136,6 +136,8 @@ alias -s bf='beef'
 
 alias -s {md,txt,json,conf}='micro'
 alias sudo='sudo '
+alias watch='watch '
+
 mkcd() {
   [[ -n "${1:-}" ]] || return 1
   mkdir -p -- "$1" && cd -- "$1" || return 1
@@ -146,6 +148,7 @@ alias tolts80='sudo tlp setcharge'
 
 # Megjelenítő protokoll szerinti aliasok (Wayland / X11)
 unalias clip 2>/dev/null
+(( $+functions[clip] )) && unfunction clip
 _aliases_dir="${${(%):-%x}:A:h}"
 _display_proto="${(L)XDG_SESSION_TYPE:-}"
 if [[ "$_display_proto" != "wayland" && "$_display_proto" != "x11" ]]; then
